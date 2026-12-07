@@ -196,23 +196,36 @@ function log_facematch_task(){
 }
 
 /**
+ * Returns the user profile picture URL used as the facematch reference image
+ *
+ * @param int $userid
+ *
+ * @return string|null null when the user has no picture or does not exist
+ */
+function quizaccess_proctoring_get_reference_image_url($userid){
+    $user = core_user::get_user($userid);
+    if (empty($user->picture)) return null;
+
+    return (new moodle_url('/user/pix.php/'.$user->id.'/f1.jpg'))->out(false);
+}
+
+/**
  * Log for analysis.
  *
  * @param int $courseid the courseid.
  * @param int $cmid the course module id.
  * @param int $studentid the context.
- * @return bool false if no record found.
+ *
+ * @return bool false if no record found or the user has no profile picture (rows are still marked as attempted).
  */
 function log_specific_quiz($courseid, $cmid, $studentid){
     global $DB;
     // Get user profile image.
-    $user = core_user::get_user($studentid);
-    $profileimageurl = "";
-    if ($user->picture){
-        $profileimageurl = new moodle_url('/user/pix.php/'.$user->id.'/f1.jpg');
-    }
+    $profileimageurl = quizaccess_proctoring_get_reference_image_url($studentid);
     // Update all as attempted.
     $DB->set_field(NED::TABLE_LOG, 'awsflag', '1', ['courseid' => $courseid, 'cmid' => $cmid, 'userid' => $studentid]);
+    // No avatar (or unknown user) means nothing to compare with: marked as attempted, no facematch rows are created
+    if ($profileimageurl === null) return false;
 
     // Check random.
     $limit = 5;
@@ -248,7 +261,7 @@ function log_specific_quiz($courseid, $cmid, $studentid){
         echo $snapshot;
         if ($snapshot != ""){
             $inserttaskrow = new stdClass();
-            $inserttaskrow->refimageurl = $profileimageurl->__toString();
+            $inserttaskrow->refimageurl = $profileimageurl;
             $inserttaskrow->targetimageurl = $snapshot;
             $inserttaskrow->reportid = $reportid;
             $inserttaskrow->timemodified = time();
@@ -264,16 +277,15 @@ function log_specific_quiz($courseid, $cmid, $studentid){
  * @param int $courseid the courseid.
  * @param int $cmid the course module id.
  * @param int $studentid the context.
- * @return bool false if no record found.
+ *
+ * @return bool false if no record found or the user has no profile picture to compare with.
  */
 function aws_analyze_specific_quiz($courseid, $cmid, $studentid){
     global $DB;
     // Get user profile image.
-    $user = core_user::get_user($studentid);
-    $profileimageurl = "";
-    if ($user->picture){
-        $profileimageurl = new moodle_url('/user/pix.php/'.$user->id.'/f1.jpg');
-    }
+    $profileimageurl = quizaccess_proctoring_get_reference_image_url($studentid);
+    if ($profileimageurl === null) return false;
+
     // Update all as attempted.
     $DB->set_field(NED::TABLE_LOG, 'awsflag', '1', ['courseid' => $courseid, 'cmid' => $cmid, 'userid' => $studentid, 'awsflag' => 0]);
 
@@ -307,7 +319,7 @@ function aws_analyze_specific_quiz($courseid, $cmid, $studentid){
 
     foreach ($sqlexecuted as $row){
         $reportid = $row->reportid;
-        $refimageurl = $profileimageurl->__toString();
+        $refimageurl = $profileimageurl;
         $targetimageurl = $row->webcampicture;
         $similarityresult = check_similarity_aws($refimageurl, $targetimageurl);
         // Log AWS API Call.
@@ -338,16 +350,15 @@ function aws_analyze_specific_quiz($courseid, $cmid, $studentid){
  * @param int $courseid the courseid.
  * @param int $cmid the course module id.
  * @param int $studentid the context.
- * @return bool false if no record found.
+ *
+ * @return bool false if no record found or the user has no profile picture to compare with.
  */
 function bs_analyze_specific_quiz($courseid, $cmid, $studentid){
     global $DB;
     // Get user profile image.
-    $user = core_user::get_user($studentid);
-    $profileimageurl = "";
-    if ($user->picture){
-        $profileimageurl = new moodle_url('/user/pix.php/'.$user->id.'/f1.jpg');
-    }
+    $profileimageurl = quizaccess_proctoring_get_reference_image_url($studentid);
+    if ($profileimageurl === null) return false;
+
     // Update all as attempted.
     $DB->set_field(NED::TABLE_LOG, 'awsflag', '1', ['courseid' => $courseid, 'cmid' => $cmid, 'userid' => $studentid, 'awsflag' => 0]);
 
@@ -381,7 +392,7 @@ function bs_analyze_specific_quiz($courseid, $cmid, $studentid){
 
     foreach ($sqlexecuted as $row){
         $reportid = $row->reportid;
-        $refimageurl = $profileimageurl->__toString();
+        $refimageurl = $profileimageurl;
         $targetimageurl = $row->webcampicture;
         $similarityresult = check_similarity_bs($refimageurl, $targetimageurl);
         $jsonarray = json_decode($similarityresult, true);
@@ -408,7 +419,8 @@ function bs_analyze_specific_quiz($courseid, $cmid, $studentid){
  * Analyze specific image.
  *
  * @param int $reportid the context.
- * @return bool false if no record found.
+ *
+ * @return bool false if no record found or the user has no profile picture to compare with.
  */
 function aws_analyze_specific_image($reportid){
     global $DB;
@@ -416,16 +428,14 @@ function aws_analyze_specific_image($reportid){
 
     if ($reportdata){
         $studentid = $reportdata->userid;
+        // Get user profile image.
+        $profileimageurl = quizaccess_proctoring_get_reference_image_url($studentid);
+        if ($profileimageurl === null) return false;
+
         $courseid = $reportdata->courseid;
         $cmid = $reportdata->cmid;
         $targetimage = $reportdata->webcampicture;
 
-        // Get user profile image.
-        $user = core_user::get_user($studentid);
-        $profileimageurl = "";
-        if ($user->picture){
-            $profileimageurl = new moodle_url('/user/pix.php/'.$user->id.'/f1.jpg');
-        }
         // Update all as attempted.
         $DB->set_field(NED::TABLE_LOG, 'awsflag', '1', ['courseid' => $courseid, 'cmid' => $cmid, 'userid' => $studentid, 'awsflag' => 0]);
 
@@ -455,7 +465,8 @@ function aws_analyze_specific_image($reportid){
  * Analyze specific image.
  *
  * @param int $reportid the context.
- * @return bool false if no record found.
+ *
+ * @return bool false if no record found or the user has no profile picture to compare with.
  */
 function bs_analyze_specific_image($reportid){
     global $DB;
@@ -463,16 +474,14 @@ function bs_analyze_specific_image($reportid){
 
     if ($reportdata){
         $studentid = $reportdata->userid;
+        // Get user profile image.
+        $profileimageurl = quizaccess_proctoring_get_reference_image_url($studentid);
+        if ($profileimageurl === null) return false;
+
         $courseid = $reportdata->courseid;
         $cmid = $reportdata->cmid;
         $targetimage = $reportdata->webcampicture;
 
-        // Get user profile image.
-        $user = core_user::get_user($studentid);
-        $profileimageurl = "";
-        if ($user->picture){
-            $profileimageurl = new moodle_url('/user/pix.php/'.$user->id.'/f1.jpg');
-        }
         // Update all as attempted.
         $DB->set_field(NED::TABLE_LOG, 'awsflag', '1', ['courseid' => $courseid, 'cmid' => $cmid, 'userid' => $studentid, 'awsflag' => 0]);
 

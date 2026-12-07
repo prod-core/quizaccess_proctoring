@@ -76,24 +76,26 @@ class quizaccess_proctoring_external extends external_api
         ];
 
         // Validate the params.
-        self::validate_parameters(self::get_camshots_parameters(), $params);
+        $params = self::validate_parameters(self::get_camshots_parameters(), $params);
 
-        $context = context_module::instance($params['cmid']);
+        $cm = get_coursemodule_from_id('quiz', (int)$params['cmid'], 0, false, MUST_EXIST);
+        if ((int)$cm->course !== (int)$params['courseid']) {
+            throw new invalid_parameter_exception('Course ID does not match the course module');
+        }
+        $context = \context_module::instance($cm->id);
+        $params['cmid'] = (int)$cm->id;
+        $params['courseid'] = (int)$cm->course;
 
         // Default value for userid.
         if (empty($params['userid'])){
             $params['userid'] = $USER->id;
         }
+        $params['userid'] = (int)$params['userid'];
 
         self::request_user_require_capability($params, $context, $USER);
 
         $warnings = [];
-        if ($params['cmid']){
-            $camshots = $DB->get_records(NED::TABLE_LOG, $params, 'id DESC');
-        } else {
-            $camshots = $DB->get_records(NED::TABLE_LOG,
-                ['courseid' => $courseid, 'userid' => $userid], 'id DESC');
-        }
+        $camshots = $DB->get_records(NED::TABLE_LOG, $params, 'id DESC');
 
         $returnedcamhosts = [];
 
@@ -188,6 +190,14 @@ class quizaccess_proctoring_external extends external_api
             ]
         );
 
+        $cm = get_coursemodule_from_id('quiz', $cmid, 0, false, MUST_EXIST);
+        if ((int)$cm->course !== (int)$courseid) {
+            throw new invalid_parameter_exception('Course ID does not match the course module');
+        }
+        $context = \context_module::instance($cm->id);
+        $courseid = (int)$cm->course;
+        $cmid = (int)$cm->id;
+
         $result = [];
         $warnings = [];
 
@@ -214,7 +224,6 @@ class quizaccess_proctoring_external extends external_api
                 $table = NED::TABLE_SCREENSHOT;
             }
 
-            $context = \context_module::instance($cmid);
             $fs = get_file_storage();
             $record->filepath = file_correct_filepath($record->filepath);
 
@@ -349,6 +358,15 @@ class quizaccess_proctoring_external extends external_api
                 'webcampicture' => $webcampicture
             ]
         );
+
+        $cm = get_coursemodule_from_id('quiz', $cmid, 0, false, MUST_EXIST);
+        if ((int)$cm->course !== (int)$courseid) {
+            throw new invalid_parameter_exception('Course ID does not match the course module');
+        }
+        $courseid = (int)$cm->course;
+        $cmid = (int)$cm->id;
+        $context = \context_module::instance($cm->id);
+
         $warnings = [];
         $screenshotid = time();
         $record = new stdClass();
@@ -359,7 +377,6 @@ class quizaccess_proctoring_external extends external_api
         $record->license = '';
         $record->author = '';
 
-        $context = context_module::instance($cmid);
         $fs = get_file_storage();
         $record->filepath = file_correct_filepath($record->filepath);
 

@@ -415,7 +415,7 @@ trait output {
      * @return string
      */
     public static function mod_link($activity, $icon_size=20, $only_icon=false, $add_class='', $add_params=[]){
-        $mod_icon = static::img('icon', 'mod-icon', $activity->modname, ['height' => $icon_size, 'width' => $icon_size]);
+        $mod_icon = static::img('monologo', 'mod-icon', $activity->modname, ['height' => $icon_size, 'width' => $icon_size]);
         $mod_text = $only_icon ? $mod_icon : $mod_icon .' '. $activity->name;
         $add_params['title'] = $activity->name;
         return static::link(['/mod/' . $activity->modname . '/view.php', ['id' => $activity->id]],
